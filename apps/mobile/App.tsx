@@ -18,7 +18,7 @@ type Bundle = {
 };
 
 export default function App() {
-  const [apiUrl, setApiUrl] = useState("http://10.0.2.2:3000"); // Android emulator -> localhost:3000
+  const [apiUrl, setApiUrl] = useState("https://vercel.app"); // Android emulator -> localhost:3000
   const [slug, setSlug] = useState("alliance-high");
   const [roleView, setRoleView] = useState<"TEACHER" | "PARENT">("TEACHER");
   const [bundle, setBundle] = useState<Bundle | null>(null);

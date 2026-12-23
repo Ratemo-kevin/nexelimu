@@ -174,6 +174,7 @@ export async function loginUserAction(formData: FormData) {
   assertRateLimit(`login_${email}`, 6);
 
   let targetSlug = "";
+  let targetRole = "TEACHER";
 
   await withSuperAdminContext(async (tx) => {
     const [user] = await tx.select().from(appUsers).where(eq(appUsers.email, email));
@@ -201,9 +202,10 @@ export async function loginUserAction(formData: FormData) {
       email: user.email,
     });
     targetSlug = school.slug;
+    targetRole = user.role;
   });
 
-  redirect(`/s/${targetSlug}`);
+  redirect(targetRole === "STUDENT" ? `/s/${targetSlug}/portal` : `/s/${targetSlug}`);
 }
 
 export async function logoutUserAction() {

@@ -1,6 +1,9 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { withSuperAdminContext, schools, eq } from "@nexelimu/db";
+import { getSession } from "@/lib/auth";
+import { logoutUserAction } from "@/app/auth/actions";
 
 export default async function SchoolTenantLayout({
   children,
@@ -28,28 +31,36 @@ export default async function SchoolTenantLayout({
           <h1 className="text-2xl font-bold">{school.name}</h1>
           <p className="text-sm text-slate-400">
             {school.status === "SUSPENDED"
-              ? "This school workspace has been suspended by the Nexelimu Platform Administrator."
-              : "Your termly SaaS subscription has expired. Contact Platform Support or renew via M-Pesa."}
+              ? "This school workspace has been suspended by the Platform Administrator."
+              : "This school's termly license has expired."}
           </p>
-          <Link
-            href="/super-admin"
-            className="inline-block bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs px-4 py-2.5 rounded-lg"
-          >
-            Go to Platform Console →
-          </Link>
         </div>
       </main>
     );
   }
 
-  const navItems = [
+  const session = await getSession();
+  const hdrs = await headers();
+  const currentPath = hdrs.get("x-invoke-path") || hdrs.get("next-url") || "";
+
+  // Enforce tenant & role isolation when a school session is active
+  if (session && session.schoolSlug === slug && session.role === "STUDENT") {
+    if (currentPath && !currentPath.includes("/portal")) {
+      redirect(`/s/${slug}/portal`);
+    }
+  }
+
+  const isStudent = session?.schoolSlug === slug && session.role === "STUDENT";
+  const isTeacher = session?.schoolSlug === slug && session.role === "TEACHER";
+
+  const staffNav = [
     { href: `/s/${slug}`, label: "Registry" },
     { href: `/s/${slug}/academics`, label: "Academics & Reports" },
     { href: `/s/${slug}/class-lists`, label: "Class Lists" },
     { href: `/s/${slug}/attendance`, label: "Attendance" },
     { href: `/s/${slug}/boarding`, label: "Boarding" },
     { href: `/s/${slug}/communications`, label: "Communications" },
-    { href: `/s/${slug}/finance`, label: "M-Pesa Finance" },
+    ...(!isTeacher ? [{ href: `/s/${slug}/finance`, label: "M-Pesa Finance" }] : []),
     { href: `/s/${slug}/ai-suite`, label: "AI & OCR" },
   ];
 
@@ -63,17 +74,41 @@ export default async function SchoolTenantLayout({
             </Link>
             <span className="text-slate-600">/</span>
             <span className="font-semibold text-white">{school.name}</span>
+            {session && (
+              <span className="text-[11px] bg-slate-800 text-slate-300 px-2 py-0.5 rounded-full">
+                {session.fullName} ({session.role})
+              </span>
+            )}
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            {navItems.map((item) => (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {isStudent ? (
               <Link
-                key={item.href}
-                href={item.href}
-                className="text-xs px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition"
+                href={`/s/${slug}/portal`}
+                className="text-xs px-3 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold"
               >
-                {item.label}
+                Learner &amp; Parent Portal
               </Link>
-            ))}
+            ) : (
+              staffNav.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="text-xs px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition"
+                >
+                  {item.label}
+                </Link>
+              ))
+            )}
+            {session && (
+              <form action={logoutUserAction}>
+                <button
+                  type="submit"
+                  className="text-xs px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 cursor-pointer ml-1"
+                >
+                  Sign Out
+                </button>
+              </form>
+            )}
           </div>
         </div>
       </nav>
