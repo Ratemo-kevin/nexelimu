@@ -1,0 +1,11 @@
+{
+  "expo": {
+    "name": "Nexelimu",
+    "slug": "nexelimu",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "ios": { "bundleIdentifier": "com.nexelimu.app", "supportsTablet": true },
+    "android": { "package": "com.nexelimu.app" }
+  }
+}
