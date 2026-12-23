@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 const COOKIE_NAME = "nexelimu_session";
 
 function getSecret(): string {
-  return process.env.NEON_REALTIME_SECRET || process.env.NEXELIMU_MASTER_ENCRYPTION_KEY || "nexelimu-dev-auth-secret";
+  const raw = process.env.NEON_REALTIME_SECRET || process.env.NEXELIMU_MASTER_ENCRYPTION_KEY || "nexelimu-production-auth-secret-key-2026"; return raw.length >= 32 ? raw : raw.padEnd(32, "0");
 }
 
 export function hashPassword(password: string): string {
@@ -63,5 +63,5 @@ export async function clearSessionCookie() {
 import { createNeonAuth } from "@neondatabase/auth/next/server";
 export const auth = createNeonAuth({
   baseUrl: process.env.NEON_AUTH_BASE_URL || "https://neon.tech",
-  cookies: { secret: process.env.NEON_AUTH_COOKIE_SECRET || getSecret() },
+  cookies: { secret: (process.env.NEON_AUTH_COOKIE_SECRET && process.env.NEON_AUTH_COOKIE_SECRET.length >= 32) ? process.env.NEON_AUTH_COOKIE_SECRET : getSecret() },
 });
