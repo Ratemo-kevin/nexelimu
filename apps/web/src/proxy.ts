@@ -6,7 +6,7 @@ export function proxy(req: NextRequest) {
 
   // Extract tenant subdomain for *.nexelimu.com or *.localhost:3000
   const rootDomains = ["nexelimu.com", "https://nexelimu.com", "localhost:3000", "127.0.0.1:3000"];
-  const isRoot = rootDomains.includes(host) || host.startsWith("169.254.") || host.startsWith("192.168.");
+  const isRoot = rootDomains.includes(host) || host.endsWith(".vercel.app") || host.startsWith("169.254.") || host.startsWith("192.168.");
 
   if (!isRoot) {
     const sub = host.split(".")[0];
