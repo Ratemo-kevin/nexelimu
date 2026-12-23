@@ -5,7 +5,21 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
-    "ios": { "bundleIdentifier": "com.nexelimu.app", "supportsTablet": true },
-    "android": { "package": "com.nexelimu.app" }
+    "ios": {
+      "bundleIdentifier": "com.nexelimu.app",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.nexelimu.app"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "b59a72da-eb27-4043-8a0e-691885923237"
+      }
+    },
+    "owner": "nexelimu",
+    "plugins": [
+      "expo-sqlite"
+    ]
   }
 }
