@@ -6,7 +6,7 @@
   "name": "nexelimu",
   "private": "true",
   "workspaces": [
-    "apps/*",
-    "packages/*"
+    "apps/web",
+    "packages/db"
   ]
 }
