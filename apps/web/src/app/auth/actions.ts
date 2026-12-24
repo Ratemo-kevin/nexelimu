@@ -19,6 +19,7 @@ import { sendNexelimuEmail } from "@/lib/email";
 import { assertRateLimit, assertStrongPassword, generateSixDigitOtp, hashOtp } from "@/lib/security";
 
 export async function registerSchoolWithAdminAction(formData: FormData) {
+  try {
   const schoolName = String(formData.get("schoolName") || "").trim();
   const slug = String(formData.get("slug") || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "-");
   const county = String(formData.get("county") || "").trim();
@@ -73,10 +74,15 @@ export async function registerSchoolWithAdminAction(formData: FormData) {
     });
   });
 
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Could not submit school registration.";
+    redirect("/register-school?error=" + encodeURIComponent(msg.includes("unique") ? "School Code or Email is already registered." : msg));
+  }
   redirect("/login?submitted=school");
 }
 
 export async function joinWithSchoolCodeAction(formData: FormData) {
+  try {
   const schoolCode = String(formData.get("schoolCode") || "").trim().toLowerCase();
   const role = String(formData.get("role") || "STUDENT") as "TEACHER" | "STUDENT";
   const fullName = String(formData.get("fullName") || "").trim();
@@ -137,6 +143,10 @@ export async function joinWithSchoolCodeAction(formData: FormData) {
     });
   });
 
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Registration failed.";
+    redirect("/join?error=" + encodeURIComponent(msg.includes("unique") ? "This email is already registered." : msg));
+  }
   redirect("/login?submitted=member");
 }
 

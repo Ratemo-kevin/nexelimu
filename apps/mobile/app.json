@@ -19,7 +19,8 @@
     },
     "owner": "nexelimu",
     "plugins": [
-      "expo-sqlite"
+      "expo-sqlite",
+      "expo-asset"
     ]
   }
 }

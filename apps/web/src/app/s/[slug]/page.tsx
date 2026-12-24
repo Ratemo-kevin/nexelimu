@@ -79,7 +79,7 @@ export default async function SchoolWorkspacePage({
         {pendingMembers.length > 0 && (
           <section className="bg-amber-950/30 border border-amber-500/40 rounded-2xl p-5 space-y-3">
             <h2 className="text-sm font-bold text-amber-300">
-              ICT &amp; Admin Verification Queue ({pendingMembers.length} Pending Teacher/Student Requests)
+              School ICT Admin &amp; Principal — Teacher / Student Approval Queue ({pendingMembers.length} Pending Teacher/Student Requests)
             </h2>
             <div className="space-y-2 text-xs">
               {pendingMembers.map((m) => (
