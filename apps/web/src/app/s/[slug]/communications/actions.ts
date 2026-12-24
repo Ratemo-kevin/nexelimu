@@ -120,7 +120,7 @@ export async function publishTargetedCircularAction(slug: string, schoolId: stri
   const file = formData.get("file") as File | null;
   if (!title || !file || file.size === 0) return;
 
-  const fileUrl = await uploadSchoolDocument(schoolId, file);
+  try { const fileUrl = await uploadSchoolDocument(schoolId, file);
   await withTenantContext(schoolId, async (tx) => {
     await tx.insert(schoolCirculars).values({
       schoolId,
@@ -133,7 +133,7 @@ export async function publishTargetedCircularAction(slug: string, schoolId: stri
   });
 
   revalidatePath(`/s/${slug}/communications`);
-  revalidatePath(`/s/${slug}/portal`);
+  revalidatePath(`/s/${slug}/portal`); } catch (e) { console.error(e); }
 }
 
 export async function sendSchoolBroadcastAction(slug: string, schoolId: string, formData: FormData) {

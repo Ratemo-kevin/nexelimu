@@ -32,7 +32,7 @@ export function TenantShell({
   const filteredNav = navItems.filter((n) => n.label.toLowerCase().includes(search.toLowerCase()));
 
   return (
-    <div className={dark ? "min-h-screen bg-slate-950 text-slate-100" : "min-h-screen bg-slate-50 text-slate-900"}>
+    <div data-theme={dark ? "dark" : "light"} className={dark ? "min-h-screen bg-slate-950 text-slate-100" : "min-h-screen bg-slate-100 text-slate-900"}>
       {/* Top Bar with Menu Toggle, Search & Light/Dark Theme */}
       <header className={`${dark ? "bg-slate-900/95 border-slate-800" : "bg-white border-slate-200"} border-b px-4 py-2.5 sticky top-0 z-40 print:hidden`}>
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
