@@ -1,167 +1,122 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { withSuperAdminContext, schools, students, auditLogs, appUsers, eq, desc, sql } from "@nexelimu/db";
+import { createSchoolAction, toggleSchoolModuleAction, toggleSchoolStatusAction, approvePendingSchoolAction } from "./actions";
 import { logoutPlatformOwnerAction } from "../platform-owner/actions";
-import Link from "next/link";
-import { withSuperAdminContext, schools, students, auditLogs, desc, eq } from "@nexelimu/db";
-import { SaasBillingDrawer } from "./SaasBillingDrawer";
-import { decryptIntegrations } from "@/lib/vault";
 import { SchoolCredentialsDrawer } from "./SchoolCredentialsDrawer";
-import {
-  createSchoolAction,
-  toggleSchoolModuleAction,
-  toggleSchoolStatusAction,
-} from "./actions";
+import { SaasBillingDrawer } from "./SaasBillingDrawer";
+import { SuperAdminTabs } from "./SuperAdminTabs";
 
 export const dynamic = "force-dynamic";
 
 export default async function SuperAdminPage() {
   const store = await cookies();
-  if (!store.get("nexelimu_owner_session")?.value) {
-    redirect("/platform-owner/login");
-  }
-  const { allSchools, allStudents, recentLogs } = await withSuperAdminContext(async (tx) => {
-    const allSchools = await tx.select().from(schools).orderBy(desc(schools.createdAt));
-    const allStudents = await tx.select({ schoolId: students.schoolId }).from(students).where(eq(students.isActive, true));
-    const recentLogs = await tx.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).limit(10);
-    return { allSchools, allStudents, recentLogs };
+  if (!store.get("nexelimu_owner_session")?.value) redirect("/platform-owner/login");
+
+  const { allSchools, logs, countMap, adminMap } = await withSuperAdminContext(async (tx) => {
+    const s = await tx.select().from(schools).orderBy(desc(schools.createdAt));
+    const l = await tx.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).limit(20);
+    const counts = await tx.select({ schoolId: students.schoolId, total: sql<number>`count(*)::int` }).from(students).groupBy(students.schoolId);
+    const admins = await tx.select().from(appUsers).where(eq(appUsers.role, "MAIN_ADMIN"));
+    return { allSchools: s, logs: l, countMap: new Map(counts.map((c) => [c.schoolId, c.total])), adminMap: new Map(admins.filter((a) => a.schoolId).map((a) => [a.schoolId!, a])) };
   });
+
+  const pendingSchools = allSchools.filter((s) => s.status === "PENDING_APPROVAL");
+  const provisionedSchools = allSchools.filter((s) => s.status !== "PENDING_APPROVAL");
+
+  const pendingSection = (
+    <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {pendingSchools.length === 0 ? (
+        <div className="col-span-2 bg-slate-900/60 border border-slate-800 rounded-2xl p-8 text-center text-xs text-slate-400">
+          ✓ No pending school applications. Registrations from <span className="font-mono text-white">/register-school</span> appear here.
+        </div>
+      ) : pendingSchools.map((sc) => {
+        const app = adminMap.get(sc.id);
+        return (
+          <div key={sc.id} className="bg-slate-900 border border-amber-500/40 rounded-2xl p-5 space-y-3">
+            <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300">Pending Approval</span>
+            <h3 className="text-lg font-bold text-white">{sc.name}</h3>
+            <p className="text-xs text-slate-400">Code: <strong className="font-mono text-emerald-400">{sc.slug}</strong> • County: {sc.county}</p>
+            {app && <p className="text-xs bg-slate-950 border border-slate-800 rounded-xl p-3 text-slate-300">Applicant: <strong>{app.fullName}</strong> ({app.email})</p>}
+            <div className="flex gap-2">
+              <form action={approvePendingSchoolAction.bind(null, sc.id)} className="flex-1"><button type="submit" className="w-full bg-emerald-500 text-slate-950 font-bold text-xs py-2.5 rounded-xl cursor-pointer">✓ Approve School</button></form>
+              <form action={toggleSchoolStatusAction.bind(null, sc.id)}><button type="submit" className="bg-rose-500/20 text-rose-300 text-xs px-4 py-2.5 rounded-xl cursor-pointer">Suspend</button></form>
+            </div>
+          </div>
+        );
+      })}
+    </section>
+  );
+
+  const schoolsSection = (
+    <section className="space-y-4">
+      {provisionedSchools.map((sc) => {
+        const mods = (sc.modules || {}) as Record<string, boolean>;
+        const integ = ((sc as Record<string, unknown>).integrations || {}) as Record<string, string>;
+        const learnerCount = countMap.get(sc.id) || 0;
+        const rate = sc.perStudentRateKes || 150;
+        const estBill = Math.max(1000, learnerCount * rate);
+        const daysLeft = sc.subscriptionExpiresAt ? Math.max(0, Math.ceil((new Date(sc.subscriptionExpiresAt).getTime() - Date.now()) / 86400000)) : 0;
+        return (
+          <div key={sc.id} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-white">{sc.name} <span className={`ml-2 text-[10px] px-2 py-0.5 rounded-full ${sc.status === "ACTIVE" ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300"}`}>{sc.status}</span></h3>
+                <p className="text-xs text-slate-400">Code: <span className="font-mono text-emerald-400">{sc.slug}</span> • {sc.county} • {sc.category}</p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(["aiOcr", "boarding", "financeMpesa", "smsAlerts", "feeClearanceGate"] as const).map((k) => (
+                  <form key={k} action={toggleSchoolModuleAction.bind(null, sc.id, k)}>
+                    <button type="submit" className={`text-xs px-2.5 py-1 rounded-lg border cursor-pointer ${mods[k] ? "bg-indigo-500/20 border-indigo-500/50 text-indigo-200" : "bg-slate-950 border-slate-800 text-slate-500"}`}>{mods[k] ? "✓ " : "+ "}{k}</button>
+                  </form>
+                ))}
+                <form action={toggleSchoolStatusAction.bind(null, sc.id)}>
+                  <button type="submit" className="text-xs px-3 py-1 rounded-lg bg-rose-500/20 text-rose-300 cursor-pointer">{sc.status === "ACTIVE" ? "Suspend" : "Activate"}</button>
+                </form>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800 text-xs text-slate-400">
+              <span>License: <strong className="text-emerald-300">{daysLeft}d</strong> • Learners: <strong className="text-white">{learnerCount}</strong> • Bill: <strong className="text-emerald-400 font-mono">KES {estBill.toLocaleString()}</strong></span>
+              <div className="flex gap-4">
+                <SaasBillingDrawer schoolId={sc.id} schoolName={sc.name} activeLearners={learnerCount} rateKes={rate} defaultPhone={((sc as Record<string, unknown>).ownerPhone as string) || null} expiresAtIso={sc.subscriptionExpiresAt ? new Date(sc.subscriptionExpiresAt).toISOString() : null} />
+                <SchoolCredentialsDrawer schoolId={sc.id} schoolName={sc.name} summary={{ smsProvider: integ.smsProvider, hasSmsKey: Boolean(integ.smsApiKeyEnc), hasWaToken: Boolean(integ.waTokenEnc), mpesaShortcode: integ.mpesaShortcode, hasMpesaKey: Boolean(integ.mpesaConsumerKeyEnc) }} />
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </section>
+  );
+
+  const onboardSection = (
+    <form action={createSchoolAction} className="bg-slate-900 border border-slate-800 rounded-2xl p-6 grid grid-cols-1 md:grid-cols-2 gap-3 text-sm max-w-2xl">
+      <input name="name" required placeholder="School Name *" className="bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2.5" />
+      <input name="slug" required placeholder="School Code (e.g. starehe-boys) *" className="bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2.5 font-mono" />
+      <input name="county" required placeholder="County *" className="bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2.5" />
+      <input name="knecCentreCode" placeholder="KNEC Centre Code" className="bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2.5" />
+      <select name="category" className="bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2.5"><option value="COMPREHENSIVE">Comprehensive</option><option value="SENIOR_SCHOOL">Senior School</option><option value="PRIMARY">Primary</option></select>
+      <select name="boardingType" className="bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2.5"><option value="MIXED">Mixed</option><option value="BOARDING">Boarding</option><option value="DAY">Day</option></select>
+      <button type="submit" className="md:col-span-2 bg-emerald-500 text-slate-950 font-bold py-2.5 rounded-xl cursor-pointer">+ Provision School Tenant</button>
+    </form>
+  );
+
+  const auditSection = (
+    <section className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-2 text-xs">
+      {logs.map((l) => <div key={l.id} className="flex justify-between border-b border-slate-800/60 pb-2 text-slate-300"><span><strong className="text-indigo-400">[{l.action}]</strong> {JSON.stringify(l.metadata)}</span><span className="text-slate-500">{new Date(l.createdAt).toLocaleString("en-KE")}</span></div>)}
+    </section>
+  );
 
   return (
     <main className="min-h-screen bg-slate-950 text-slate-100 p-6 md:p-10">
-      <div className="max-w-7xl mx-auto space-y-8">
-        <header className="flex flex-col md:flex-row md:items-center md:justify-between border-b border-slate-800 pb-6 gap-4">
+      <div className="max-w-6xl mx-auto space-y-6">
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-5">
           <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
-              Tier 1 Global Controller
-            </span>
-            <h1 className="text-3xl font-bold tracking-tight mt-1">Nexelimu Platform Console</h1>
-            <p className="text-slate-400 text-sm mt-1">
-              Multi-Tenant School Provisioning, Paid Module Entitlements &amp; Per-School Encrypted API Vault
-            </p>
+            <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">Tier 1 Global Controller</span>
+            <h1 className="text-2xl font-bold mt-1">Nexelimu Platform Console</h1>
           </div>
-          <div className="flex items-center gap-3">
-            <form action={logoutPlatformOwnerAction}>
-              <button type="submit" className="text-xs bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 font-semibold px-3 py-2 rounded-xl cursor-pointer">
-                Lock &amp; Sign Out
-              </button>
-            </form>
-            <div className="bg-slate-900 border border-slate-800 rounded-xl px-4 py-3">
-              <div className="text-xs text-slate-400">Total Schools</div>
-              <div className="text-2xl font-bold text-white">{allSchools.length}</div>
-            </div>
-            <div className="bg-slate-900 border border-slate-800 rounded-xl px-4 py-3">
-              <div className="text-xs text-slate-400">Active Tenants</div>
-              <div className="text-2xl font-bold text-emerald-400">
-                {allSchools.filter((s) => s.status === "ACTIVE").length}
-              </div>
-            </div>
-          </div>
+          <form action={logoutPlatformOwnerAction}><button type="submit" className="text-xs bg-rose-500/20 border border-rose-500/40 text-rose-300 font-semibold px-3.5 py-2 rounded-xl cursor-pointer">Lock &amp; Sign Out</button></form>
         </header>
-
-        <section className="bg-slate-900/70 border border-slate-800 rounded-2xl p-6">
-          <h2 className="text-lg font-semibold mb-4">Onboard New Kenyan School</h2>
-          <form action={createSchoolAction} className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <input name="name" required placeholder="School Name (e.g., Starehe Boys Centre)" className="bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2.5 text-sm" />
-            <input name="slug" required placeholder="Subdomain Slug (e.g., starehe-boys)" className="bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2.5 text-sm" />
-            <input name="county" required placeholder="County (e.g., Nairobi, Kiambu, Nakuru)" className="bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2.5 text-sm" />
-            <input name="knecCentreCode" placeholder="KNEC Centre Code (e.g., 20400001)" className="bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2.5 text-sm" />
-            <input name="kemisInstitutionCode" placeholder="KEMIS Institution Code" className="bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2.5 text-sm" />
-            <div className="grid grid-cols-2 gap-2">
-              <select name="category" defaultValue="COMPREHENSIVE" className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2.5 text-sm">
-                <option value="COMPREHENSIVE">Comprehensive</option>
-                <option value="ECDE">ECDE</option>
-                <option value="PRIMARY">Primary</option>
-                <option value="JUNIOR_SCHOOL">Junior School</option>
-                <option value="SENIOR_SCHOOL">Senior School</option>
-              </select>
-              <select name="boardingStatus" defaultValue="MIXED" className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2.5 text-sm">
-                <option value="MIXED">Mixed</option>
-                <option value="DAY">Day</option>
-                <option value="BOARDING">Boarding</option>
-              </select>
-            </div>
-            <div className="md:col-span-3 flex justify-end">
-              <button type="submit" className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm px-5 py-2.5 rounded-lg cursor-pointer">
-                + Provision School Tenant
-              </button>
-            </div>
-          </form>
-        </section>
-        <section className="space-y-4">
-          <h2 className="text-lg font-semibold">Provisioned Schools, Paid Modules &amp; API Vault</h2>
-          <div className="grid grid-cols-1 gap-4">
-            {allSchools.map((school) => {
-              const cfg = decryptIntegrations(school.encryptedIntegrations);
-              return (
-                <div key={school.id} className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                    <div>
-                      <div className="flex items-center gap-2.5">
-                        <h3 className="font-bold text-lg text-white">{school.name}</h3>
-                        <span className={`text-xs px-2.5 py-0.5 rounded-full font-medium ${school.status === "ACTIVE" ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30" : "bg-rose-500/15 text-rose-400 border border-rose-500/30"}`}>
-                          {school.status}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-400 mt-1">
-                        Slug: <span className="text-slate-200">{school.slug}.nexelimu.com</span> • County: <span className="text-slate-200">{school.county}</span> • {school.category} ({school.boardingStatus})
-                        {school.knecCentreCode ? ` • KNEC: ${school.knecCentreCode}` : ""} •{" "}
-                        <Link href={`/s/${school.slug}`} className="text-emerald-400 hover:underline font-semibold">Open School Workspace →</Link>
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {([["aiOcr", "AI / OCR"], ["boarding", "Boarding"], ["financeMpesa", "M-Pesa Finance"], ["smsAlerts", "SMS Alerts"], ["feeClearanceGate", "Fee Gate"]] as const).map(([key, label]) => {
-                        const enabled = school.modules[key];
-                        return (
-                          <form key={key} action={toggleSchoolModuleAction.bind(null, school.id, key)}>
-                            <button type="submit" className={`text-xs px-3 py-1.5 rounded-lg border font-medium cursor-pointer ${enabled ? "bg-indigo-500/20 border-indigo-500/50 text-indigo-300" : "bg-slate-950 border-slate-800 text-slate-500"}`}>
-                              {enabled ? "✓ " : "+ "}{label}
-                            </button>
-                          </form>
-                        );
-                      })}
-                      <form action={toggleSchoolStatusAction.bind(null, school.id)}>
-                        <button type="submit" className="text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium cursor-pointer ml-2">
-                          {school.status === "ACTIVE" ? "Suspend" : school.status === "PENDING_APPROVAL" ? "✓ Approve School" : "Activate"}
-                        </button>
-                      </form>
-                    </div>
-                  </div>
-                  <SaasBillingDrawer
-                    schoolId={school.id}
-                    schoolName={school.name}
-                    activeLearners={allStudents.filter((st) => st.schoolId === school.id).length}
-                    rateKes={school.perStudentRateKes}
-                    defaultPhone={school.billingContactPhone}
-                    expiresAtIso={school.subscriptionExpiresAt ? school.subscriptionExpiresAt.toISOString() : null}
-                  />
-                  <SchoolCredentialsDrawer
-                    schoolId={school.id}
-                    schoolName={school.name}
-                    summary={{
-                      smsProvider: cfg.smsProvider,
-                      hasSmsKey: Boolean(cfg.smsApiKey),
-                      hasWaToken: Boolean(cfg.whatsappAccessToken),
-                      mpesaShortcode: cfg.mpesaShortcode,
-                      hasMpesaKey: Boolean(cfg.mpesaConsumerKey),
-                    }}
-                  />
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        <section className="bg-slate-900/50 border border-slate-800 rounded-2xl p-6">
-          <h2 className="text-lg font-semibold mb-3">Platform Audit Logs</h2>
-          <div className="space-y-2 text-xs font-mono">
-            {recentLogs.map((log) => (
-              <div key={log.id} className="flex flex-col sm:flex-row sm:items-center justify-between bg-slate-950 border border-slate-800/80 rounded-lg px-3.5 py-2 text-slate-300">
-                <span><strong className="text-emerald-400">[{log.action}]</strong> {JSON.stringify(log.metadata)}</span>
-                <span className="text-slate-500">{new Date(log.createdAt).toLocaleString("en-KE")}</span>
-              </div>
-            ))}
-          </div>
-        </section>
+        <SuperAdminTabs pendingCount={pendingSchools.length} schoolsCount={provisionedSchools.length} pendingSection={pendingSection} schoolsSection={schoolsSection} onboardSection={onboardSection} auditSection={auditSection} />
       </div>
     </main>
   );

@@ -243,3 +243,7 @@ export async function triggerSchoolSaasStkAction(schoolId: string, formData: For
 
   revalidatePath("/super-admin");
 }
+
+export async function approvePendingSchoolAction(schoolId: string) {
+  await toggleSchoolStatusAction(schoolId);
+}

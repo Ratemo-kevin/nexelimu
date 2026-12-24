@@ -54,7 +54,8 @@ export async function sendNexelimuEmail(input: {
     }
   }
 
-  await withSuperAdminContext(async (tx) => {
+  try {
+    await withSuperAdminContext(async (tx) => {
     await tx.insert(emailLogs).values({
       schoolId: input.schoolId || null,
       toEmail: input.toEmail,
@@ -62,7 +63,8 @@ export async function sendNexelimuEmail(input: {
       bodyText: input.bodyText,
       status,
     });
-  });
+    });
+  } catch {}
 
   return status;
 }
