@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import {
   withSuperAdminContext,
-  withTenantContext,
+  and, withTenantContext,
   schools,
   streams,
   students,
@@ -249,4 +249,46 @@ export async function updateStudentAction(
   });
 
   revalidatePath(`/s/${slug}`);
+}
+
+export async function updateStudentRecordAction(slug: string, schoolId: string, formData: FormData) {
+  const studentId = String(formData.get("studentId") || "").trim();
+  const admissionNumber = String(formData.get("admissionNumber") || "").trim().toUpperCase();
+  const firstName = String(formData.get("firstName") || "").trim();
+  const lastName = String(formData.get("lastName") || "").trim();
+  const kemisUli = String(formData.get("kemisUli") || "").trim().toUpperCase() || null;
+  if (!studentId || !firstName || !lastName) return;
+
+  await withTenantContext(schoolId, async (tx) => {
+    await tx
+      .update(students)
+      .set({ admissionNumber, firstName, lastName, kemisUli, updatedAt: new Date() })
+      .where(and(eq(students.id, studentId), eq(students.schoolId, schoolId)));
+    await tx.insert(auditLogs).values({
+      schoolId,
+      action: "STUDENT_RECORD_EDITED",
+      targetEntity: "students",
+      targetId: studentId,
+      metadata: { admissionNumber, firstName, lastName },
+    });
+  });
+
+  revalidatePath(`/s/${slug}`);
+  revalidatePath(`/s/${slug}/class-lists`);
+}
+
+export async function deleteStudentRecordAction(slug: string, schoolId: string, studentId: string) {
+  if (!studentId) return;
+  await withTenantContext(schoolId, async (tx) => {
+    await tx.delete(students).where(and(eq(students.id, studentId), eq(students.schoolId, schoolId)));
+    await tx.insert(auditLogs).values({
+      schoolId,
+      action: "STUDENT_RECORD_DELETED",
+      targetEntity: "students",
+      targetId: studentId,
+    });
+  });
+
+  revalidatePath(`/s/${slug}`);
+  revalidatePath(`/s/${slug}/class-lists`);
 }
