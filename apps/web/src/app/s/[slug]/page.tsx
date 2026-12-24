@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { getSession } from "@/lib/auth";
 import { approveSchoolMemberAction } from "@/app/auth/actions";
 import { appUsers, and } from "@nexelimu/db";
 import Link from "next/link";
@@ -23,6 +25,9 @@ export default async function SchoolWorkspacePage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
+  const session = await getSession();
+  if (!session || session.schoolSlug !== slug) redirect("/login");
+  if (session.role === "STUDENT") redirect(`/s/${slug}/portal`);
 
   const { school, pendingMembers } = await withSuperAdminContext(async (tx) => {
     const [s] = await tx.select().from(schools).where(eq(schools.slug, slug));
@@ -55,7 +60,7 @@ export default async function SchoolWorkspacePage({
                 RLS Tenant Isolated • {school.county} County
               </span>
             </div>
-            <div className="flex flex-wrap items-center gap-4 mt-1"><h1 className="text-3xl font-bold">{school.name}</h1><Link href={`/s/${slug}/academics`} className="text-xs bg-indigo-500 hover:bg-indigo-400 text-white font-semibold px-3.5 py-1.5 rounded-lg">Academics &amp; Report Forms →</Link><Link href={`/s/${slug}/class-lists`} className="text-xs bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold px-3.5 py-1.5 rounded-lg">Class Lists &amp; Exports →</Link><Link href={`/s/${slug}/attendance`} className="text-xs bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold px-3.5 py-1.5 rounded-lg">Roll Call &amp; Attendance →</Link><Link href={`/s/${slug}/boarding`} className="text-xs bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold px-3.5 py-1.5 rounded-lg">Boarding &amp; Exeat →</Link><Link href={`/s/${slug}/communications`} className="text-xs bg-rose-500 hover:bg-rose-400 text-white font-semibold px-3.5 py-1.5 rounded-lg">Communications &amp; Newsletters →</Link><Link href={`/s/${slug}/finance`} className="text-xs bg-teal-500 hover:bg-teal-400 text-slate-950 font-semibold px-3.5 py-1.5 rounded-lg">M-Pesa Finance →</Link><Link href={`/s/${slug}/ai-suite`} className="text-xs bg-purple-500 hover:bg-purple-400 text-white font-semibold px-3.5 py-1.5 rounded-lg">AI &amp; OCR Suite →</Link></div>
+            <div className="flex flex-wrap items-center gap-4 mt-1"><h1 className="text-3xl font-bold">{school.name}</h1><Link href={`/s/${slug}/academics`} className="text-xs bg-indigo-500 hover:bg-indigo-400 text-white font-semibold px-3.5 py-1.5 rounded-lg">Academics &amp; Report Forms →</Link><Link href={`/s/${slug}/class-lists`} className="text-xs bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold px-3.5 py-1.5 rounded-lg">Class Lists &amp; Exports →</Link><Link href={`/s/${slug}/attendance`} className="text-xs bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold px-3.5 py-1.5 rounded-lg">Roll Call &amp; Attendance →</Link><Link href={`/s/${slug}/boarding`} className="text-xs bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold px-3.5 py-1.5 rounded-lg">Boarding &amp; Exeat →</Link><Link href={`/s/${slug}/communications`} className="text-xs bg-rose-500 hover:bg-rose-400 text-white font-semibold px-3.5 py-1.5 rounded-lg">Communications &amp; Newsletters →</Link><Link href={`/s/${slug}/ai-suite`} className="text-xs bg-purple-500 hover:bg-purple-400 text-white font-semibold px-3.5 py-1.5 rounded-lg">AI &amp; OCR Suite →</Link></div>
             <p className="text-slate-400 text-sm mt-1">
               KNEC Code: <span className="text-slate-200">{school.knecCentreCode || "N/A"}</span> •{" "}
               {school.category} ({school.boardingStatus})

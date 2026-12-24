@@ -12,6 +12,8 @@ export default async function SchoolSubscriptionBillingPage({
   const { slug } = await params;
   const session = await getSession();
   if (!session || session.schoolSlug !== slug) redirect("/login");
+  if (session.role === "STUDENT") redirect(`/s/${slug}/portal`);
+  if (session.role !== "MAIN_ADMIN") redirect(`/s/${slug}`);
 
   const [school] = await withSuperAdminContext((tx) =>
     tx.select().from(schools).where(eq(schools.slug, slug))

@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { getSession } from "@/lib/auth";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -17,6 +19,9 @@ export const dynamic = "force-dynamic";
 
 export default async function AiSuitePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
+  const session = await getSession();
+  if (!session || session.schoolSlug !== slug) redirect("/login");
+  if (session.role === "STUDENT") redirect(`/s/${slug}/portal`);
   const [school] = await withSuperAdminContext((tx) => tx.select().from(schools).where(eq(schools.slug, slug)));
   if (!school) notFound();
 

@@ -9,6 +9,7 @@ export default async function CommunicationsHubPage({ params }: { params: Promis
   const { slug } = await params;
   const session = await getSession();
   if (!session || session.schoolSlug !== slug) redirect("/login");
+  if (session.role === "STUDENT") redirect(`/s/${slug}/portal`);
 
   const [school] = await withSuperAdminContext((tx) => tx.select().from(schools).where(eq(schools.slug, slug)));
   if (!school) notFound();

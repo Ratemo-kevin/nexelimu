@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { getSession } from "@/lib/auth";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -24,6 +26,9 @@ export default async function AttendancePage({
   searchParams: Promise<{ streamId?: string; date?: string; session?: string }>;
 }) {
   const { slug } = await params;
+  const session = await getSession();
+  if (!session || session.schoolSlug !== slug) redirect("/login");
+  if (session.role === "STUDENT") redirect(`/s/${slug}/portal`);
   const sp = await searchParams;
   const today = new Date().toISOString().slice(0, 10);
   const activeDate = sp.date || today;

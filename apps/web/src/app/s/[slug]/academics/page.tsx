@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { getSession } from "@/lib/auth";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -31,6 +33,9 @@ export default async function AcademicsPage({
   searchParams: Promise<{ examId?: string }>;
 }) {
   const { slug } = await params;
+  const session = await getSession();
+  if (!session || session.schoolSlug !== slug) redirect("/login");
+  if (session.role === "STUDENT") redirect(`/s/${slug}/portal`);
   const { examId } = await searchParams;
 
   const [school] = await withSuperAdminContext((tx) =>
