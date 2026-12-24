@@ -1,204 +1,134 @@
 import React, { useEffect, useState } from "react";
-import { SafeAreaView, ScrollView, View, Text, TextInput, TouchableOpacity, StyleSheet } from "react-native";
+import { ScrollView, View, Text, TextInput, TouchableOpacity, StyleSheet, Linking } from "react-native";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
-import {
-  initOfflineTables,
-  saveCachedBundle,
-  getCachedBundle,
-  enqueueOfflineMutation,
-  getOutboxCount,
-  flushOutboxToServer,
-} from "./src/offlineDb";
+import { initOfflineTables, saveCachedBundle, getCachedBundle, enqueueOfflineMutation, getOutboxCount, flushOutboxToServer } from "./src/offlineDb";
 
-type Bundle = {
-  school: { id: string; name: string; slug: string; county: string };
-  schoolStreams: Array<{ id: string; gradeLevel: string; streamName: string }>;
-  schoolStudents: Array<{ id: string; admissionNumber: string; firstName: string; lastName: string; streamId: string | null }>;
-  circulars: Array<{ id: string; title: string; category: string; fileName: string }>;
-};
+const API = "https://" + ["nexelimu-pqnz", "vercel", "app"].join(".");
+type User = { id: string; fullName: string; email: string; role: "MAIN_ADMIN" | "TEACHER" | "STUDENT"; schoolId: string; schoolSlug: string; schoolName: string };
+type Bundle = { school: { id: string; name: string; slug: string }; schoolStreams: Array<{ id: string; gradeLevel: string; streamName: string }>; schoolStudents: Array<{ id: string; admissionNumber: string; firstName: string; lastName: string; streamId: string | null }>; circulars: Array<{ id: string; title: string; category: string }> };
 
 export default function App() {
-  const [apiUrl, setApiUrl] = useState("https://nexelimu-pqnz.vercel.app"); // Android emulator -> localhost:3000
-  const [slug, setSlug] = useState("alliance-high");
-  const [roleView, setRoleView] = useState<"TEACHER" | "PARENT">("TEACHER");
+  const [dark, setDark] = useState(true);
+  const [user, setUser] = useState<User | null>(null);
+  const [mode, setMode] = useState<"LOGIN" | "JOIN">("LOGIN");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [schoolCode, setSchoolCode] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [role, setRole] = useState<"STUDENT" | "TEACHER">("STUDENT");
+  const [admNo, setAdmNo] = useState("");
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
   const [bundle, setBundle] = useState<Bundle | null>(null);
-  const [outboxCount, setOutboxCount] = useState(0);
-  const [statusText, setStatusText] = useState("Offline-First SQLite Ready");
+  const [queued, setQueued] = useState(0);
+  const [syncTxt, setSyncTxt] = useState("Ready");
+
+  const c = dark
+    ? { bg: "#020617", card: "#0f172a", inp: "#020617", brd: "#1e293b", txt: "#f8fafc", sub: "#94a3b8" }
+    : { bg: "#f8fafc", card: "#ffffff", inp: "#f1f5f9", brd: "#cbd5e1", txt: "#0f172a", sub: "#475569" };
 
   useEffect(() => {
     initOfflineTables();
-    const cached = getCachedBundle<Bundle>(slug);
-    if (cached) setBundle(cached);
-    setOutboxCount(getOutboxCount());
-  }, [slug]);
+    const u = getCachedBundle<User>("__session__");
+    if (u) { setUser(u); const b = getCachedBundle<Bundle>(u.schoolSlug); if (b) setBundle(b); }
+    setQueued(getOutboxCount());
+  }, []);
 
-  async function syncNow() {
+  async function submitAuth() {
+    setBusy(true); setMsg("");
     try {
-      setStatusText("Syncing with Nexelimu Cloud...");
-      if (bundle?.school?.id) {
-        const pushed = await flushOutboxToServer(apiUrl, bundle.school.id);
-        setOutboxCount(getOutboxCount());
-        if (pushed > 0) setStatusText(`Synced ${pushed} offline record(s)!`);
-      }
-      const res = await fetch(`${apiUrl}/api/mobile/sync?slug=${slug}`);
-      const fresh = (await res.json()) as Bundle;
-      saveCachedBundle(slug, fresh);
-      setBundle(fresh);
-      setStatusText(`✓ Online & Cached (${fresh.schoolStudents.length} learners)`);
-    } catch {
-      setStatusText("⚠ Offline Mode — Working from Local SQLite");
-    }
+      const action = mode === "LOGIN" ? "LOGIN" : "REGISTER_MEMBER";
+      const res = await fetch(`${API}/api/mobile/auth`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, email, password, schoolCode, role, fullName, admissionNumber: admNo }) });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed");
+      if (mode === "LOGIN") { saveCachedBundle("__session__", data.user); setUser(data.user); await syncData(data.user); }
+      else { setMsg(`✓ ${data.message}`); setMode("LOGIN"); }
+    } catch (e: unknown) { setMsg(e instanceof Error ? e.message : "Error"); }
+    finally { setBusy(false); }
   }
 
-  function queueQuickPresentRollCall() {
-    if (!bundle || !bundle.schoolStreams[0]) return;
-    const stream = bundle.schoolStreams[0];
-    const today = new Date().toISOString().slice(0, 10);
-    const entries = bundle.schoolStudents
-      .filter((s) => s.streamId === stream.id)
-      .map((s) => ({ studentId: s.id, status: "PRESENT", clientUpdatedAt: new Date().toISOString() }));
+  async function syncData(u: User) {
+    try {
+      setSyncTxt("Syncing...");
+      const n = await flushOutboxToServer(API, u.schoolId);
+      setQueued(getOutboxCount());
+      const res = await fetch(`${API}/api/mobile/sync?slug=${encodeURIComponent(u.schoolSlug)}`);
+      if (!res.ok) throw new Error("Offline");
+      const fresh = (await res.json()) as Bundle;
+      saveCachedBundle(u.schoolSlug, fresh); setBundle(fresh);
+      setSyncTxt(n > 0 ? `✓ Synced ${n} offline item(s)` : `✓ Synced (${fresh.schoolStudents.length} learners)`);
+    } catch { setSyncTxt("⚠ Offline Mode — Cached Data Active"); }
+  }
 
-    enqueueOfflineMutation(bundle.school.id, "ROLL_CALL", {
-      streamId: stream.id,
-      attendanceDate: today,
-      sessionType: "MORNING",
-      clientSyncId: `mob_${stream.id}_${today}_${Date.now()}`,
-      entries,
-    });
-    setOutboxCount(getOutboxCount());
-    setStatusText("Saved to Offline Outbox — Will sync when online!");
+  function markPresent() {
+    if (!user || !bundle?.schoolStreams[0]) return;
+    const st = bundle.schoolStreams[0]; const dt = new Date().toISOString().slice(0, 10);
+    const entries = bundle.schoolStudents.filter((s) => s.streamId === st.id).map((s) => ({ studentId: s.id, status: "PRESENT", clientUpdatedAt: new Date().toISOString() }));
+    enqueueOfflineMutation(user.schoolId, "ROLL_CALL", { streamId: st.id, attendanceDate: dt, sessionType: "MORNING", clientSyncId: `mob_${st.id}_${dt}_${Date.now()}`, entries });
+    setQueued(getOutboxCount()); setSyncTxt("Queued offline — Tap Sync when online");
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar style="light" />
-      <ScrollView contentContainerStyle={styles.scroll}>
-        <Text style={styles.badge}>NEXELIMU UNIFIED MOBILE OS</Text>
-        <Text style={styles.title}>{bundle?.school?.name || "Nexelimu Mobile"}</Text>
-        <Text style={styles.sub}>{statusText} • Queued Offline: {outboxCount}</Text>
-
-        <View style={styles.card}>
-          <TextInput value={apiUrl} onChangeText={setApiUrl} style={styles.input} placeholder="Server URL" placeholderTextColor="#64748b" />
-          <TextInput value={slug} onChangeText={setSlug} style={styles.input} placeholder="School Slug" placeholderTextColor="#64748b" />
-          <TouchableOpacity style={styles.btnPrimary} onPress={syncNow}>
-            <Text style={styles.btnPrimaryText}>↻ Pull Offline Data &amp; Flush Sync Queue</Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.row}>
-          {(["TEACHER", "PARENT"] as const).map((r) => (
-            <TouchableOpacity key={r} style={[styles.tab, roleView === r && styles.tabActive]} onPress={() => setRoleView(r)}>
-              <Text style={styles.tabText}>{r === "TEACHER" ? "Teacher / Staff View" : "Parent / Learner View"}</Text>
+    <SafeAreaProvider>
+      <SafeAreaView edges={["top", "bottom"]} style={[s.box, { backgroundColor: c.bg }]}>
+        <StatusBar style={dark ? "light" : "dark"} />
+        <ScrollView contentContainerStyle={s.pad}>
+          <View style={s.rowBetween}>
+            <View style={s.row}><View style={s.nx}><Text style={s.nxTxt}>NX</Text></View><Text style={[s.h1, { color: c.txt }]}>Nexelimu</Text></View>
+            <TouchableOpacity onPress={() => setDark(!dark)} style={[s.pillBtn, { backgroundColor: c.card, borderColor: c.brd }]}>
+              <Text style={{ color: c.txt, fontSize: 12, fontWeight: "700" }}>{dark ? "☀️ Light" : "🌙 Dark"}</Text>
             </TouchableOpacity>
-          ))}
-        </View>
-
-        {roleView === "TEACHER" ? (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>30-Second Offline Roll Call</Text>
-            <TouchableOpacity style={styles.btnSecondary} onPress={queueQuickPresentRollCall}>
-              <Text style={styles.btnPrimaryText}>✓ Mark First Stream Present (Offline Queue)</Text>
-            </TouchableOpacity>
-            {bundle?.schoolStudents.map((st) => (
-              <Text key={st.id} style={styles.item}>{st.admissionNumber} — {st.firstName} {st.lastName}</Text>
-            ))}
           </View>
-        ) : (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>School Circulars &amp; Newsletters</Text>
-            {bundle?.circulars.map((c) => (
-              <Text key={c.id} style={styles.item}>[{c.category}] {c.title} ({c.fileName})</Text>
-            ))}
-          </View>
-        )}
-      </ScrollView>
-    </SafeAreaView>
-  );
-}
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#020617" },
-  scroll: { padding: 20, gap: 14 },
-  badge: { color: "#34d399", fontSize: 11, fontWeight: "700", letterSpacing: 1 },
-  title: { color: "#f8fafc", fontSize: 24, fontWeight: "800" },
-  sub: { color: "#94a3b8", fontSize: 12 },
-  card: { backgroundColor: "#0f172a", borderRadius: 14, padding: 14, gap: 10 },
-  cardTitle: { color: "#f8fafc", fontSize: 16, fontWeight: "700" },
-  input: { backgroundColor: "#020617", color: "#f8fafc", borderRadius: 8, padding: 10, fontSize: 13 },
-  btnPrimary: { backgroundColor: "#10b981", padding: 12, borderRadius: 10, alignItems: "center" },
-  btnSecondary: { backgroundColor: "#6366f1", padding: 12, borderRadius: 10, alignItems: "center" },
-  btnPrimaryText: { color: "#020617", fontWeight: "700", fontSize: 13 },
-  row: { flexDirection: "row", gap: 8 },
-  tab: { flex: 1, padding: 10, borderRadius: 10, backgroundColor: "#0f172a", alignItems: "center" },
-  tabActive: { backgroundColor: "#1e293b", borderWidth: 1, borderColor: "#34d399" },
-  tabText: { color: "#f8fafc", fontSize: 12, fontWeight: "600" },
-  item: { color: "#cbd5e1", fontSize: 13, paddingVertical: 4 },
-});
-                  {loading ? "Please wait..." : authScreen === "LOGIN" ? "Sign In →" : "Submit for Approval →"}
-                </Text>
-              </TouchableOpacity>
-
-              <View style={styles.footerLinks}>
-                <TouchableOpacity onPress={() => { setAuthMsg(""); setAuthScreen(authScreen === "LOGIN" ? "JOIN" : "LOGIN"); }}>
-                  <Text style={{ color: c.accent, fontSize: 12, fontWeight: "700" }}>
-                    {authScreen === "LOGIN" ? "New Teacher / Learner? Register →" : "← Back to Sign In"}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => Linking.openURL(`${API_URL}/forgot-password`)}>
-                  <Text style={{ color: "#f59e0b", fontSize: 12 }}>Forgot Password?</Text>
-                </TouchableOpacity>
+          {!user ? (
+            <View style={[s.card, { backgroundColor: c.card, borderColor: c.brd }]}>
+              <Text style={s.tag}>KENYA&apos;S UNIFIED SCHOOL OS</Text>
+              <Text style={[s.h2, { color: c.txt }]}>{mode === "LOGIN" ? "Sign In to Your School" : "Teacher & Learner Registration"}</Text>
+              {msg ? <Text style={s.warn}>{msg}</Text> : null}
+              {mode === "JOIN" && (
+                <>
+                  <TextInput value={schoolCode} onChangeText={setSchoolCode} autoCapitalize="none" placeholder="School Code *" placeholderTextColor="#64748b" style={[s.inp, { backgroundColor: c.inp, color: c.txt, borderColor: c.brd }]} />
+                  <View style={s.row}>
+                    {(["STUDENT", "TEACHER"] as const).map((r) => (
+                      <TouchableOpacity key={r} onPress={() => setRole(r)} style={[s.flexBtn, { borderColor: role === r ? "#10b981" : c.brd, backgroundColor: c.inp }]}>
+                        <Text style={{ color: c.txt, fontWeight: "700", fontSize: 12 }}>{r === "STUDENT" ? "Learner / Parent" : "Teacher / Staff"}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  <TextInput value={fullName} onChangeText={setFullName} placeholder="Full Name *" placeholderTextColor="#64748b" style={[s.inp, { backgroundColor: c.inp, color: c.txt, borderColor: c.brd }]} />
+                  {role === "STUDENT" && <TextInput value={admNo} onChangeText={setAdmNo} autoCapitalize="characters" placeholder="Admission No. (e.g. ADM-1001)" placeholderTextColor="#64748b" style={[s.inp, { backgroundColor: c.inp, color: c.txt, borderColor: c.brd }]} />}
+                </>
+              )}
+              <TextInput value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" placeholder="Email Address *" placeholderTextColor="#64748b" style={[s.inp, { backgroundColor: c.inp, color: c.txt, borderColor: c.brd }]} />
+              <TextInput value={password} onChangeText={setPassword} secureTextEntry placeholder="Password *" placeholderTextColor="#64748b" style={[s.inp, { backgroundColor: c.inp, color: c.txt, borderColor: c.brd }]} />
+              <TouchableOpacity disabled={busy} onPress={submitAuth} style={s.btnGreen}><Text style={s.btnGreenTxt}>{busy ? "Please wait..." : mode === "LOGIN" ? "Sign In →" : "Submit for Approval →"}</Text></TouchableOpacity>
+              <View style={s.rowBetween}>
+                <TouchableOpacity onPress={() => { setMsg(""); setMode(mode === "LOGIN" ? "JOIN" : "LOGIN"); }}><Text style={{ color: "#10b981", fontSize: 12, fontWeight: "700" }}>{mode === "LOGIN" ? "New Teacher / Learner? Register →" : "← Back to Sign In"}</Text></TouchableOpacity>
+                <TouchableOpacity onPress={() => Linking.openURL(`${API}/forgot-password`)}><Text style={{ color: "#f59e0b", fontSize: 12 }}>Forgot Password?</Text></TouchableOpacity>
               </View>
-
-              <TouchableOpacity onPress={() => Linking.openURL(`${API_URL}/register-school`)} style={{ marginTop: 6, alignItems: "center" }}>
-                <Text style={{ color: c.sub, fontSize: 12 }}>Principal / ICT Admin? Onboard a New School →</Text>
-              </TouchableOpacity>
+              <TouchableOpacity onPress={() => Linking.openURL(`${API}/register-school`)} style={{ alignItems: "center" }}><Text style={{ color: c.sub, fontSize: 12 }}>Principal / ICT Admin? Onboard a School →</Text></TouchableOpacity>
             </View>
           ) : (
-            /* Authenticated Role-Locked School Workspace */
             <>
-              <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
-                <View style={styles.topBar}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.kicker}>{session.role} • {session.schoolName}</Text>
-                    <Text style={[styles.heroTitle, { color: c.text }]}>Welcome, {session.fullName}</Text>
-                  </View>
-                  <TouchableOpacity onPress={signOut} style={styles.logoutBtn}>
-                    <Text style={{ color: "#f43f5e", fontSize: 12, fontWeight: "700" }}>Sign Out</Text>
-                  </TouchableOpacity>
+              <View style={[s.card, { backgroundColor: c.card, borderColor: c.brd }]}>
+                <View style={s.rowBetween}>
+                  <View style={{ flex: 1 }}><Text style={s.tag}>{user.role} • {user.schoolName}</Text><Text style={[s.h2, { color: c.txt }]}>Welcome, {user.fullName}</Text></View>
+                  <TouchableOpacity onPress={() => { saveCachedBundle("__session__", null); setUser(null); }} style={s.outBtn}><Text style={{ color: "#f43f5e", fontSize: 12, fontWeight: "700" }}>Sign Out</Text></TouchableOpacity>
                 </View>
-                <Text style={[styles.subText, { color: c.sub }]}>{syncStatus} • Offline Outbox: {outboxCount}</Text>
-                <TouchableOpacity onPress={() => syncSchoolBundle(session)} style={styles.btnPrimary}>
-                  <Text style={styles.btnPrimaryText}>↻ Sync School Data &amp; Flush Offline Queue</Text>
-                </TouchableOpacity>
+                <Text style={{ color: c.sub, fontSize: 12 }}>{syncTxt} • Offline Queue: {queued}</Text>
+                <TouchableOpacity onPress={() => syncData(user)} style={s.btnGreen}><Text style={s.btnGreenTxt}>↻ Sync School Data &amp; Flush Queue</Text></TouchableOpacity>
               </View>
-
-              {session.role !== "STUDENT" ? (
-                <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
-                  <Text style={[styles.sectionTitle, { color: c.text }]}>Staff &amp; ICT Operations</Text>
-                  <TouchableOpacity onPress={queueRollCall} style={styles.btnIndigo}>
-                    <Text style={styles.btnIndigoText}>✓ Mark First Stream Present (Offline Roll Call)</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={() => Linking.openURL(`${API_URL}/login`)} style={[styles.pill, { borderColor: c.border, backgroundColor: c.input }]}>
-                    <Text style={{ color: c.text, fontWeight: "700", fontSize: 12 }}>Open Full Web Console (ICT Approvals, Marks &amp; Finance) →</Text>
-                  </TouchableOpacity>
-                  {bundle?.schoolStudents.map((st) => (
-                    <Text key={st.id} style={{ color: c.sub, fontSize: 13 }}>• {st.admissionNumber} — {st.firstName} {st.lastName}</Text>
-                  ))}
-                </View>
-              ) : (
-                <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
-                  <Text style={[styles.sectionTitle, { color: c.text }]}>Learner &amp; Parent Services</Text>
-                  <TouchableOpacity onPress={() => Linking.openURL(`${API_URL}/login`)} style={styles.btnIndigo}>
-                    <Text style={styles.btnIndigoText}>📄 View QR Report Forms &amp; Pay Fees via M-Pesa →</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
-
-              <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
-                <Text style={[styles.sectionTitle, { color: c.text }]}>School Circulars &amp; Newsletters</Text>
-                {bundle?.circulars.length ? bundle.circulars.map((cir) => (
-                  <Text key={cir.id} style={{ color: c.sub, fontSize: 13 }}>[{cir.category}] {cir.title}</Text>
-                )) : <Text style={{ color: c.sub, fontSize: 12 }}>No circulars published yet.</Text>}
+              <View style={[s.card, { backgroundColor: c.card, borderColor: c.brd }]}>
+                <Text style={[s.h3, { color: c.txt }]}>{user.role !== "STUDENT" ? "Staff & ICT Operations" : "Learner & Parent Portal"}</Text>
+                {user.role !== "STUDENT" && <TouchableOpacity onPress={markPresent} style={s.btnIndigo}><Text style={s.btnIndigoTxt}>✓ Mark First Stream Present (Offline)</Text></TouchableOpacity>}
+                <TouchableOpacity onPress={() => Linking.openURL(`${API}/login`)} style={[s.flexBtn, { borderColor: c.brd, backgroundColor: c.inp }]}>
+                  <Text style={{ color: c.txt, fontWeight: "700", fontSize: 12 }}>{user.role !== "STUDENT" ? "Open Full Web Console (ICT Approvals, Marks & Finance) →" : "📄 View QR Report Forms & Pay Fees via M-Pesa →"}</Text>
+                </TouchableOpacity>
+                {user.role !== "STUDENT" && bundle?.schoolStudents.map((st) => <Text key={st.id} style={{ color: c.sub, fontSize: 13 }}>• {st.admissionNumber} — {st.firstName} {st.lastName}</Text>)}
+              </View>
+              <View style={[s.card, { backgroundColor: c.card, borderColor: c.brd }]}>
+                <Text style={[s.h3, { color: c.txt }]}>School Circulars &amp; Newsletters</Text>
+                {bundle?.circulars.length ? bundle.circulars.map((cir) => <Text key={cir.id} style={{ color: c.sub, fontSize: 13 }}>[{cir.category}] {cir.title}</Text>) : <Text style={{ color: c.sub, fontSize: 12 }}>No circulars published yet.</Text>}
               </View>
             </>
           )}
@@ -208,29 +138,15 @@ const styles = StyleSheet.create({
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  scroll: { padding: 18, gap: 14 },
-  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
-  brandRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  logoBadge: { width: 32, height: 32, borderRadius: 8, backgroundColor: "#10b981", alignItems: "center", justifyContent: "center" },
-  logoText: { color: "#020617", fontWeight: "900", fontSize: 13 },
-  brandTitle: { fontSize: 19, fontWeight: "800" },
-  themeBtn: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },
-  card: { borderWidth: 1, borderRadius: 18, padding: 16, gap: 11 },
-  kicker: { color: "#10b981", fontSize: 10, fontWeight: "800", letterSpacing: 1 },
-  heroTitle: { fontSize: 21, fontWeight: "800" },
-  sectionTitle: { fontSize: 16, fontWeight: "700" },
-  subText: { fontSize: 12, lineHeight: 18 },
-  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, fontSize: 13 },
-  row: { flexDirection: "row", gap: 8 },
-  pill: { flex: 1, borderWidth: 1, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 10, alignItems: "center" },
-  btnPrimary: { backgroundColor: "#10b981", paddingVertical: 13, borderRadius: 12, alignItems: "center" },
-  btnPrimaryText: { color: "#020617", fontWeight: "800", fontSize: 13 },
-  btnIndigo: { backgroundColor: "#6366f1", paddingVertical: 12, borderRadius: 12, alignItems: "center" },
-  btnIndigoText: { color: "#ffffff", fontWeight: "700", fontSize: 13 },
-  logoutBtn: { backgroundColor: "rgba(244,63,94,0.15)", borderWidth: 1, borderColor: "rgba(244,63,94,0.4)", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
-  footerLinks: { flexDirection: "row", justifyContent: "space-between", paddingTop: 6 },
-  alertBox: { backgroundColor: "rgba(245,158,11,0.15)", borderWidth: 1, borderColor: "rgba(245,158,11,0.4)", borderRadius: 10, padding: 10 },
-  alertText: { color: "#fbbf24", fontSize: 12 },
+const s = StyleSheet.create({
+  box: { flex: 1 }, pad: { padding: 18, gap: 14 }, rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  row: { flexDirection: "row", alignItems: "center", gap: 8 }, nx: { width: 32, height: 32, borderRadius: 8, backgroundColor: "#10b981", alignItems: "center", justifyContent: "center" },
+  nxTxt: { color: "#020617", fontWeight: "900", fontSize: 13 }, h1: { fontSize: 19, fontWeight: "800" }, h2: { fontSize: 20, fontWeight: "800" }, h3: { fontSize: 16, fontWeight: "700" },
+  pillBtn: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 }, card: { borderWidth: 1, borderRadius: 18, padding: 16, gap: 11 },
+  tag: { color: "#10b981", fontSize: 10, fontWeight: "800", letterSpacing: 1 }, inp: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, fontSize: 13 },
+  flexBtn: { flex: 1, borderWidth: 1, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 10, alignItems: "center" },
+  btnGreen: { backgroundColor: "#10b981", paddingVertical: 13, borderRadius: 12, alignItems: "center" }, btnGreenTxt: { color: "#020617", fontWeight: "800", fontSize: 13 },
+  btnIndigo: { backgroundColor: "#6366f1", paddingVertical: 12, borderRadius: 12, alignItems: "center" }, btnIndigoText: { color: "#ffffff", fontWeight: "700", fontSize: 13 },
+  outBtn: { backgroundColor: "rgba(244,63,94,0.15)", borderWidth: 1, borderColor: "rgba(244,63,94,0.4)", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
+  warn: { color: "#fbbf24", fontSize: 12 },
 });
