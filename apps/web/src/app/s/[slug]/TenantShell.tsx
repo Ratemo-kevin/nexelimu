@@ -23,7 +23,7 @@ export function TenantShell({
   logoutAction: () => Promise<void>;
   children: React.ReactNode;
 }) {
-  const [dark, setDark] = useState(true);
+  const [dark, setDark] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [search, setSearch] = useState("");
   const pathname = usePathname();
