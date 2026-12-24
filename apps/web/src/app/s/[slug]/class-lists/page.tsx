@@ -12,7 +12,7 @@ export default async function ClassListsPage({ params }: { params: Promise<{ slu
 
   const { schoolStreams, schoolStudents } = await withTenantContext(school.id, async (tx) => {
     const schoolStreams = await tx.select().from(streams).orderBy(streams.gradeLevel, streams.streamName);
-    const schoolStudents = await tx.select().from(students).orderBy(students.admissionNumber);
+    const schoolStudents = await tx.select().from(students).where(eq(students.schoolId, school.id)).orderBy(students.admissionNumber);
     return { schoolStreams, schoolStudents };
   });
 

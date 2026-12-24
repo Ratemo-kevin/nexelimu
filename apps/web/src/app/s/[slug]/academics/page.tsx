@@ -39,10 +39,10 @@ export default async function AcademicsPage({
   if (!school) notFound();
 
   const data = await withTenantContext(school.id, async (tx) => {
-    const allSubjects = await tx.select().from(subjects).orderBy(subjects.code);
-    const allExams = await tx.select().from(exams).orderBy(desc(exams.createdAt));
+    const allSubjects = await tx.select().from(subjects).where(eq(subjects.schoolId, school.id)).orderBy(subjects.code);
+    const allExams = await tx.select().from(exams).where(eq(exams.schoolId, school.id)).orderBy(desc(exams.createdAt));
     const activeExam = allExams.find((e) => e.id === examId) || allExams[0] || null;
-    const allStudents = await tx.select().from(students).orderBy(students.admissionNumber);
+    const allStudents = await tx.select().from(students).where(eq(students.schoolId, school.id)).orderBy(students.admissionNumber);
     const marks = activeExam
       ? await tx.select().from(examMarks).where(eq(examMarks.examId, activeExam.id))
       : [];

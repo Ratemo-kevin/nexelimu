@@ -33,8 +33,8 @@ export default async function SchoolWorkspacePage({
   if (!school) notFound();
 
   const { schoolStreams, schoolStudents } = await withTenantContext(school.id, async (tx) => {
-    const schoolStreams = await tx.select().from(streams).orderBy(streams.gradeLevel, streams.streamName);
-    const schoolStudents = await tx.select().from(students).orderBy(desc(students.createdAt));
+    const schoolStreams = await tx.select().from(streams).where(eq(streams.schoolId, school.id)).orderBy(streams.gradeLevel, streams.streamName);
+    const schoolStudents = await tx.select().from(students).where(eq(students.schoolId, school.id)).orderBy(desc(students.createdAt));
     return { schoolStreams, schoolStudents };
   });
 

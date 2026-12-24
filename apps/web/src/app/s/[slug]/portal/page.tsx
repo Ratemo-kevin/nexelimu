@@ -16,11 +16,11 @@ export default async function StudentParentPortalPage({ params }: { params: Prom
   const [userRecord] = await withSuperAdminContext((tx) => tx.select().from(appUsers).where(eq(appUsers.id, session.userId)));
 
   const data = await withTenantContext(school.id, async (tx) => {
-    const circulars = await tx.select().from(schoolCirculars).orderBy(desc(schoolCirculars.createdAt)).limit(15);
+    const circulars = await tx.select().from(schoolCirculars).where(eq(schoolCirculars.schoolId, school.id)).orderBy(desc(schoolCirculars.createdAt)).limit(15);
     if (!userRecord?.studentId) return { student: null, reports: [], examMap: new Map(), attendance: [], circulars };
     const [student] = await tx.select().from(students).where(eq(students.id, userRecord.studentId));
     const reports = await tx.select().from(reportCards).where(eq(reportCards.studentId, userRecord.studentId)).orderBy(desc(reportCards.publishedAt));
-    const allExams = await tx.select().from(exams);
+    const allExams = await tx.select().from(exams).where(eq(exams.schoolId, school.id));
     const attendance = await tx.select().from(attendanceRecords).where(eq(attendanceRecords.studentId, userRecord.studentId)).orderBy(desc(attendanceRecords.updatedAt)).limit(10);
     return { student, reports, examMap: new Map(allExams.map((e) => [e.id, e])), attendance, circulars };
   });

@@ -32,7 +32,7 @@ export async function GET(req: Request) {
     const schoolStudents = await tx.select().from(students).where(eq(students.isActive, true));
     const schoolSubjects = await tx.select().from(subjects);
     const schoolExams = await tx.select().from(exams).orderBy(desc(exams.createdAt));
-    const circulars = await tx.select().from(schoolCirculars).orderBy(desc(schoolCirculars.createdAt)).limit(10);
+    const circulars = await tx.select().from(schoolCirculars).where(eq(schoolCirculars.schoolId, school.id)).orderBy(desc(schoolCirculars.createdAt)).limit(10);
     return { schoolStreams, schoolStudents, schoolSubjects, schoolExams, circulars };
   });
 

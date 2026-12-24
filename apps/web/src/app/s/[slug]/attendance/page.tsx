@@ -38,7 +38,7 @@ export default async function AttendancePage({
     const streamStudents = activeStreamId
       ? await tx.select().from(students).where(and(eq(students.streamId, activeStreamId), eq(students.isActive, true))).orderBy(students.admissionNumber)
       : [];
-    const guardians = await tx.select().from(studentGuardians);
+    const guardians = await tx.select().from(studentGuardians).where(eq(studentGuardians.schoolId, school.id));
     const guardianMap = new Map(guardians.map((g) => [g.studentId, g]));
 
     const [sessionRow] = activeStreamId

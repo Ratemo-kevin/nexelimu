@@ -14,8 +14,8 @@ export default async function CommunicationsHubPage({ params }: { params: Promis
   if (!school) notFound();
 
   const { circulars, smsLogs } = await withTenantContext(school.id, async (tx) => ({
-    circulars: await tx.select().from(schoolCirculars).orderBy(desc(schoolCirculars.createdAt)).limit(20),
-    smsLogs: await tx.select().from(messageLogs).orderBy(desc(messageLogs.createdAt)).limit(25),
+    circulars: await tx.select().from(schoolCirculars).where(eq(schoolCirculars.schoolId, school.id)).orderBy(desc(schoolCirculars.createdAt)).limit(20),
+    smsLogs: await tx.select().from(messageLogs).where(eq(messageLogs.schoolId, school.id)).orderBy(desc(messageLogs.createdAt)).limit(25),
   }));
 
   return (

@@ -179,6 +179,8 @@ export async function approveSchoolMemberAction(slug: string, schoolId: string, 
 }
 
 export async function loginUserAction(formData: FormData) {
+  let dest = "";
+  try {
   const email = String(formData.get("email") || "").trim().toLowerCase();
   const password = String(formData.get("password") || "");
   assertRateLimit(`login_${email}`, 6);
@@ -215,7 +217,12 @@ export async function loginUserAction(formData: FormData) {
     targetRole = user.role;
   });
 
-  redirect(targetRole === "STUDENT" ? `/s/${targetSlug}/portal` : `/s/${targetSlug}`);
+    dest = targetRole === "STUDENT" ? `/s/${targetSlug}/portal` : `/s/${targetSlug}`;
+  } catch (err: unknown) {
+    const m = err instanceof Error ? err.message : "Sign in failed.";
+    redirect("/login?error=" + encodeURIComponent(m));
+  }
+  redirect(dest);
 }
 
 export async function logoutUserAction() {

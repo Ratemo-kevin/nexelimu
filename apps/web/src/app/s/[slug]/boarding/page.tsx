@@ -30,9 +30,9 @@ export default async function BoardingPage({ params }: { params: Promise<{ slug:
 
   const data = await withTenantContext(school.id, async (tx) => {
     const allStudents = await tx.select().from(students).where(eq(students.isActive, true)).orderBy(students.admissionNumber);
-    const allDorms = await tx.select().from(dormitories).orderBy(dormitories.name);
+    const allDorms = await tx.select().from(dormitories).where(eq(dormitories.schoolId, school.id)).orderBy(dormitories.name);
     const allocations = await tx.select().from(dormAllocations);
-    const passes = await tx.select().from(exeatPasses).orderBy(desc(exeatPasses.createdAt)).limit(20);
+    const passes = await tx.select().from(exeatPasses).where(eq(exeatPasses.schoolId, school.id)).orderBy(desc(exeatPasses.createdAt)).limit(20);
     const visits = await tx.select().from(sickbayVisits).orderBy(desc(sickbayVisits.admittedAt)).limit(20);
     return { allStudents, allDorms, allocations, passes, visits };
   });
