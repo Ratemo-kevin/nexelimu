@@ -10,6 +10,9 @@ type Bundle = { school: { id: string; name: string; slug: string }; schoolStream
 
 export default function App() {
   const [dark, setDark] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [tab, setTab] = useState<"HOME" | "LEARNERS" | "CIRCULARS">("HOME");
+  const [query, setQuery] = useState("");
   const [user, setUser] = useState<User | null>(null);
   const [mode, setMode] = useState<"LOGIN" | "JOIN">("LOGIN");
   const [email, setEmail] = useState("");
@@ -69,17 +72,25 @@ export default function App() {
     setQueued(getOutboxCount()); setSyncTxt("Queued offline — Tap Sync when online");
   }
 
+  const filteredStudents = (bundle?.schoolStudents || []).filter((st) => `${st.admissionNumber} ${st.firstName} ${st.lastName}`.toLowerCase().includes(query.toLowerCase()));
+  const filteredCirculars = (bundle?.circulars || []).filter((cir) => `${cir.category} ${cir.title}`.toLowerCase().includes(query.toLowerCase()));
+
   return (
     <SafeAreaProvider>
       <SafeAreaView edges={["top", "bottom"]} style={[s.box, { backgroundColor: c.bg }]}>
         <StatusBar style={dark ? "light" : "dark"} />
         <ScrollView contentContainerStyle={s.pad}>
           <View style={s.rowBetween}>
-            <View style={s.row}><View style={s.nx}><Text style={s.nxTxt}>NX</Text></View><Text style={[s.h1, { color: c.txt }]}>Nexelimu</Text></View>
+            <View style={s.row}>
+              {user && <TouchableOpacity onPress={() => setMenuOpen(!menuOpen)} style={[s.pillBtn, { backgroundColor: c.card, borderColor: c.brd }]}><Text style={{ color: "#10b981", fontWeight: "800", fontSize: 12 }}>☰</Text></TouchableOpacity>}
+              <View style={s.nx}><Text style={s.nxTxt}>NX</Text></View>
+              <Text style={[s.h1, { color: c.txt }]}>Nexelimu</Text>
+            </View>
             <TouchableOpacity onPress={() => setDark(!dark)} style={[s.pillBtn, { backgroundColor: c.card, borderColor: c.brd }]}>
               <Text style={{ color: c.txt, fontSize: 12, fontWeight: "700" }}>{dark ? "☀️ Light" : "🌙 Dark"}</Text>
             </TouchableOpacity>
           </View>
+
           {!user ? (
             <View style={[s.card, { backgroundColor: c.card, borderColor: c.brd }]}>
               <Text style={s.tag}>KENYA&apos;S UNIFIED SCHOOL OS</Text>
@@ -110,6 +121,24 @@ export default function App() {
             </View>
           ) : (
             <>
+              {menuOpen && (
+                <View style={[s.card, { backgroundColor: c.card, borderColor: "#10b981" }]}>
+                  <Text style={s.tag}>ROLE MENU • {user.role}</Text>
+                  <View style={s.row}>
+                    {(["HOME", ...(user.role !== "STUDENT" ? ["LEARNERS"] : []), "CIRCULARS"] as const).map((t) => (
+                      <TouchableOpacity key={t} onPress={() => { setTab(t as typeof tab); setMenuOpen(false); }} style={[s.flexBtn, { borderColor: tab === t ? "#10b981" : c.brd, backgroundColor: c.inp }]}>
+                        <Text style={{ color: c.txt, fontWeight: "700", fontSize: 11 }}>{t}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  <TouchableOpacity onPress={() => Linking.openURL(`${API}/login`)} style={s.btnIndigo}>
+                    <Text style={s.btnIndigoText}>Open Full Web Console (Reports, Exam Analysis &amp; Downloads) →</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              <TextInput value={query} onChangeText={setQuery} placeholder="🔍 Search learners, circulars, assignments..." placeholderTextColor="#64748b" style={[s.inp, { backgroundColor: c.card, color: c.txt, borderColor: c.brd }]} />
+
               <View style={[s.card, { backgroundColor: c.card, borderColor: c.brd }]}>
                 <View style={s.rowBetween}>
                   <View style={{ flex: 1 }}><Text style={s.tag}>{user.role} • {user.schoolName}</Text><Text style={[s.h2, { color: c.txt }]}>Welcome, {user.fullName}</Text></View>
@@ -118,18 +147,21 @@ export default function App() {
                 <Text style={{ color: c.sub, fontSize: 12 }}>{syncTxt} • Offline Queue: {queued}</Text>
                 <TouchableOpacity onPress={() => syncData(user)} style={s.btnGreen}><Text style={s.btnGreenTxt}>↻ Sync School Data &amp; Flush Queue</Text></TouchableOpacity>
               </View>
-              <View style={[s.card, { backgroundColor: c.card, borderColor: c.brd }]}>
-                <Text style={[s.h3, { color: c.txt }]}>{user.role !== "STUDENT" ? "Staff & ICT Operations" : "Learner & Parent Portal"}</Text>
-                {user.role !== "STUDENT" && <TouchableOpacity onPress={markPresent} style={s.btnIndigo}><Text style={s.btnIndigoTxt}>✓ Mark First Stream Present (Offline)</Text></TouchableOpacity>}
-                <TouchableOpacity onPress={() => Linking.openURL(`${API}/login`)} style={[s.flexBtn, { borderColor: c.brd, backgroundColor: c.inp }]}>
-                  <Text style={{ color: c.txt, fontWeight: "700", fontSize: 12 }}>{user.role !== "STUDENT" ? "Open Full Web Console (ICT Approvals, Marks & Finance) →" : "📄 View QR Report Forms & Pay Fees via M-Pesa →"}</Text>
-                </TouchableOpacity>
-                {user.role !== "STUDENT" && bundle?.schoolStudents.map((st) => <Text key={st.id} style={{ color: c.sub, fontSize: 13 }}>• {st.admissionNumber} — {st.firstName} {st.lastName}</Text>)}
-              </View>
-              <View style={[s.card, { backgroundColor: c.card, borderColor: c.brd }]}>
-                <Text style={[s.h3, { color: c.txt }]}>School Circulars &amp; Newsletters</Text>
-                {bundle?.circulars.length ? bundle.circulars.map((cir) => <Text key={cir.id} style={{ color: c.sub, fontSize: 13 }}>[{cir.category}] {cir.title}</Text>) : <Text style={{ color: c.sub, fontSize: 12 }}>No circulars published yet.</Text>}
-              </View>
+
+              {user.role !== "STUDENT" && (tab === "HOME" || tab === "LEARNERS") && (
+                <View style={[s.card, { backgroundColor: c.card, borderColor: c.brd }]}>
+                  <Text style={[s.h3, { color: c.txt }]}>Staff &amp; ICT Operations</Text>
+                  <TouchableOpacity onPress={markPresent} style={s.btnIndigo}><Text style={s.btnIndigoText}>✓ Mark First Stream Present (Offline Roll Call)</Text></TouchableOpacity>
+                  {filteredStudents.map((st) => <Text key={st.id} style={{ color: c.sub, fontSize: 13 }}>• {st.admissionNumber} — {st.firstName} {st.lastName}</Text>)}
+                </View>
+              )}
+
+              {(tab === "HOME" || tab === "CIRCULARS") && (
+                <View style={[s.card, { backgroundColor: c.card, borderColor: c.brd }]}>
+                  <Text style={[s.h3, { color: c.txt }]}>Newsletters, Assignments &amp; Announcements</Text>
+                  {filteredCirculars.length ? filteredCirculars.map((cir) => <Text key={cir.id} style={{ color: c.sub, fontSize: 13 }}>[{cir.category}] {cir.title}</Text>) : <Text style={{ color: c.sub, fontSize: 12 }}>No matching circulars found.</Text>}
+                </View>
+              )}
             </>
           )}
         </ScrollView>
@@ -144,9 +176,9 @@ const s = StyleSheet.create({
   nxTxt: { color: "#020617", fontWeight: "900", fontSize: 13 }, h1: { fontSize: 19, fontWeight: "800" }, h2: { fontSize: 20, fontWeight: "800" }, h3: { fontSize: 16, fontWeight: "700" },
   pillBtn: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 }, card: { borderWidth: 1, borderRadius: 18, padding: 16, gap: 11 },
   tag: { color: "#10b981", fontSize: 10, fontWeight: "800", letterSpacing: 1 }, inp: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, fontSize: 13 },
-  flexBtn: { flex: 1, borderWidth: 1, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 10, alignItems: "center" },
+  flexBtn: { flex: 1, borderWidth: 1, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 8, alignItems: "center" },
   btnGreen: { backgroundColor: "#10b981", paddingVertical: 13, borderRadius: 12, alignItems: "center" }, btnGreenTxt: { color: "#020617", fontWeight: "800", fontSize: 13 },
-  btnIndigo: { backgroundColor: "#6366f1", paddingVertical: 12, borderRadius: 12, alignItems: "center" }, btnIndigoTxt: { color: "#ffffff", fontWeight: "700", fontSize: 13 },
+  btnIndigo: { backgroundColor: "#6366f1", paddingVertical: 12, borderRadius: 12, alignItems: "center" }, btnIndigoText: { color: "#ffffff", fontWeight: "700", fontSize: 12 },
   outBtn: { backgroundColor: "rgba(244,63,94,0.15)", borderWidth: 1, borderColor: "rgba(244,63,94,0.4)", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
   warn: { color: "#fbbf24", fontSize: 12 },
 });
