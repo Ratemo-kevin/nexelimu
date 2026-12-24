@@ -134,3 +134,103 @@ const styles = StyleSheet.create({
   tabText: { color: "#f8fafc", fontSize: 12, fontWeight: "600" },
   item: { color: "#cbd5e1", fontSize: 13, paddingVertical: 4 },
 });
+                  {loading ? "Please wait..." : authScreen === "LOGIN" ? "Sign In →" : "Submit for Approval →"}
+                </Text>
+              </TouchableOpacity>
+
+              <View style={styles.footerLinks}>
+                <TouchableOpacity onPress={() => { setAuthMsg(""); setAuthScreen(authScreen === "LOGIN" ? "JOIN" : "LOGIN"); }}>
+                  <Text style={{ color: c.accent, fontSize: 12, fontWeight: "700" }}>
+                    {authScreen === "LOGIN" ? "New Teacher / Learner? Register →" : "← Back to Sign In"}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => Linking.openURL(`${API_URL}/forgot-password`)}>
+                  <Text style={{ color: "#f59e0b", fontSize: 12 }}>Forgot Password?</Text>
+                </TouchableOpacity>
+              </View>
+
+              <TouchableOpacity onPress={() => Linking.openURL(`${API_URL}/register-school`)} style={{ marginTop: 6, alignItems: "center" }}>
+                <Text style={{ color: c.sub, fontSize: 12 }}>Principal / ICT Admin? Onboard a New School →</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            /* Authenticated Role-Locked School Workspace */
+            <>
+              <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
+                <View style={styles.topBar}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.kicker}>{session.role} • {session.schoolName}</Text>
+                    <Text style={[styles.heroTitle, { color: c.text }]}>Welcome, {session.fullName}</Text>
+                  </View>
+                  <TouchableOpacity onPress={signOut} style={styles.logoutBtn}>
+                    <Text style={{ color: "#f43f5e", fontSize: 12, fontWeight: "700" }}>Sign Out</Text>
+                  </TouchableOpacity>
+                </View>
+                <Text style={[styles.subText, { color: c.sub }]}>{syncStatus} • Offline Outbox: {outboxCount}</Text>
+                <TouchableOpacity onPress={() => syncSchoolBundle(session)} style={styles.btnPrimary}>
+                  <Text style={styles.btnPrimaryText}>↻ Sync School Data &amp; Flush Offline Queue</Text>
+                </TouchableOpacity>
+              </View>
+
+              {session.role !== "STUDENT" ? (
+                <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
+                  <Text style={[styles.sectionTitle, { color: c.text }]}>Staff &amp; ICT Operations</Text>
+                  <TouchableOpacity onPress={queueRollCall} style={styles.btnIndigo}>
+                    <Text style={styles.btnIndigoText}>✓ Mark First Stream Present (Offline Roll Call)</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => Linking.openURL(`${API_URL}/login`)} style={[styles.pill, { borderColor: c.border, backgroundColor: c.input }]}>
+                    <Text style={{ color: c.text, fontWeight: "700", fontSize: 12 }}>Open Full Web Console (ICT Approvals, Marks &amp; Finance) →</Text>
+                  </TouchableOpacity>
+                  {bundle?.schoolStudents.map((st) => (
+                    <Text key={st.id} style={{ color: c.sub, fontSize: 13 }}>• {st.admissionNumber} — {st.firstName} {st.lastName}</Text>
+                  ))}
+                </View>
+              ) : (
+                <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
+                  <Text style={[styles.sectionTitle, { color: c.text }]}>Learner &amp; Parent Services</Text>
+                  <TouchableOpacity onPress={() => Linking.openURL(`${API_URL}/login`)} style={styles.btnIndigo}>
+                    <Text style={styles.btnIndigoText}>📄 View QR Report Forms &amp; Pay Fees via M-Pesa →</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
+                <Text style={[styles.sectionTitle, { color: c.text }]}>School Circulars &amp; Newsletters</Text>
+                {bundle?.circulars.length ? bundle.circulars.map((cir) => (
+                  <Text key={cir.id} style={{ color: c.sub, fontSize: 13 }}>[{cir.category}] {cir.title}</Text>
+                )) : <Text style={{ color: c.sub, fontSize: 12 }}>No circulars published yet.</Text>}
+              </View>
+            </>
+          )}
+        </ScrollView>
+      </SafeAreaView>
+    </SafeAreaProvider>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  scroll: { padding: 18, gap: 14 },
+  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  logoBadge: { width: 32, height: 32, borderRadius: 8, backgroundColor: "#10b981", alignItems: "center", justifyContent: "center" },
+  logoText: { color: "#020617", fontWeight: "900", fontSize: 13 },
+  brandTitle: { fontSize: 19, fontWeight: "800" },
+  themeBtn: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },
+  card: { borderWidth: 1, borderRadius: 18, padding: 16, gap: 11 },
+  kicker: { color: "#10b981", fontSize: 10, fontWeight: "800", letterSpacing: 1 },
+  heroTitle: { fontSize: 21, fontWeight: "800" },
+  sectionTitle: { fontSize: 16, fontWeight: "700" },
+  subText: { fontSize: 12, lineHeight: 18 },
+  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, fontSize: 13 },
+  row: { flexDirection: "row", gap: 8 },
+  pill: { flex: 1, borderWidth: 1, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 10, alignItems: "center" },
+  btnPrimary: { backgroundColor: "#10b981", paddingVertical: 13, borderRadius: 12, alignItems: "center" },
+  btnPrimaryText: { color: "#020617", fontWeight: "800", fontSize: 13 },
+  btnIndigo: { backgroundColor: "#6366f1", paddingVertical: 12, borderRadius: 12, alignItems: "center" },
+  btnIndigoText: { color: "#ffffff", fontWeight: "700", fontSize: 13 },
+  logoutBtn: { backgroundColor: "rgba(244,63,94,0.15)", borderWidth: 1, borderColor: "rgba(244,63,94,0.4)", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
+  footerLinks: { flexDirection: "row", justifyContent: "space-between", paddingTop: 6 },
+  alertBox: { backgroundColor: "rgba(245,158,11,0.15)", borderWidth: 1, borderColor: "rgba(245,158,11,0.4)", borderRadius: 10, padding: 10 },
+  alertText: { color: "#fbbf24", fontSize: 12 },
+});
