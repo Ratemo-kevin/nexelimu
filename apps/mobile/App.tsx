@@ -146,7 +146,7 @@ const s = StyleSheet.create({
   tag: { color: "#10b981", fontSize: 10, fontWeight: "800", letterSpacing: 1 }, inp: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, fontSize: 13 },
   flexBtn: { flex: 1, borderWidth: 1, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 10, alignItems: "center" },
   btnGreen: { backgroundColor: "#10b981", paddingVertical: 13, borderRadius: 12, alignItems: "center" }, btnGreenTxt: { color: "#020617", fontWeight: "800", fontSize: 13 },
-  btnIndigo: { backgroundColor: "#6366f1", paddingVertical: 12, borderRadius: 12, alignItems: "center" }, btnIndigoText: { color: "#ffffff", fontWeight: "700", fontSize: 13 },
+  btnIndigo: { backgroundColor: "#6366f1", paddingVertical: 12, borderRadius: 12, alignItems: "center" }, btnIndigoTxt: { color: "#ffffff", fontWeight: "700", fontSize: 13 },
   outBtn: { backgroundColor: "rgba(244,63,94,0.15)", borderWidth: 1, borderColor: "rgba(244,63,94,0.4)", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
   warn: { color: "#fbbf24", fontSize: 12 },
 });
