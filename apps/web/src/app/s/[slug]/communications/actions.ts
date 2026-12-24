@@ -1,4 +1,5 @@
 "use server";
+import { studentGuardians } from "@nexelimu/db";
 
 import { revalidatePath } from "next/cache";
 import { withSuperAdminContext, withTenantContext, schools, schoolCirculars, messageLogs, auditLogs, eq } from "@nexelimu/db";
@@ -109,4 +110,42 @@ export async function retryMessageAction(slug: string, schoolId: string, logId: 
   });
 
   revalidatePath(`/s/${slug}/communications`);
+}
+
+export async function publishTargetedCircularAction(slug: string, schoolId: string, formData: FormData) {
+  const title = String(formData.get("title") || "").trim();
+  const category = String(formData.get("category") || "NEWSLETTER").trim();
+  const audiences = formData.getAll("audience").map(String);
+  const targetAudience = audiences.length === 0 || audiences.length === 3 ? "ALL" : audiences.join(",");
+  const file = formData.get("file") as File | null;
+  if (!title || !file || file.size === 0) return;
+
+  const fileUrl = await uploadSchoolDocument(schoolId, file);
+  await withTenantContext(schoolId, async (tx) => {
+    await tx.insert(schoolCirculars).values({
+      schoolId,
+      title,
+      category,
+      targetAudience,
+      fileName: file.name,
+      fileUrl,
+    });
+  });
+
+  revalidatePath(`/s/${slug}/communications`);
+  revalidatePath(`/s/${slug}/portal`);
+}
+
+export async function sendSchoolBroadcastAction(slug: string, schoolId: string, formData: FormData) {
+  const channel: Channel = String(formData.get("channel") || "SMS") === "WHATSAPP" ? "WHATSAPP" : "SMS";
+  const body = String(formData.get("message") || "").trim();
+  const customPhone = String(formData.get("customPhone") || "").trim();
+  if (!body) return;
+  const targets = await withTenantContext(schoolId, async (tx) => {
+    const all = await tx.select().from(studentGuardians);
+    return customPhone ? [{ name: "Parent/Guardian", phone: customPhone }] : all.map((g) => ({ name: g.fullName, phone: g.phoneNumber }));
+  });
+  for (const t of targets.slice(0, 50)) {
+    await sendGuardianAlertAction({ slug, schoolId, recipientName: t.name, recipientPhone: t.phone, channel, body, idempotencyKey: `bcast_${schoolId}_${t.phone}_${Date.now()}` });
+  }
 }
