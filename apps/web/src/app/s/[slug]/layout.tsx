@@ -40,6 +40,9 @@ export default async function SchoolTenantLayout({
   }
 
   const session = await getSession();
+  if (!session || session.schoolSlug !== slug) {
+    redirect("/login");
+  }
   const hdrs = await headers();
   const currentPath = hdrs.get("x-invoke-path") || hdrs.get("next-url") || "";
 
